@@ -32,7 +32,7 @@
     <a href="https://www.litellm.ai/support">
         <img src="https://img.shields.io/static/v1?label=Chat%20on&message=Slack&color=black&logo=Slack&style=flat-square" alt="Slack">
     </a>
-    <a href="https://app.codspeed.io/himudx0-prog/litellm?utm_source=badge">
+    <a href="https://codspeed.io/BerriAI/litellm?utm_source=badge">
         <img src="https://img.shields.io/endpoint?url=https://codspeed.io/badge.json" alt="CodSpeed"/>
     </a>
 </h4>
