@@ -4,7 +4,7 @@
 .PHONY: help test test-unit test-unit-llms test-unit-proxy-guardrails test-unit-proxy-core test-unit-proxy-misc test-unit-proxy-root \
 	test-unit-integrations test-unit-core-utils test-unit-other test-unit-root \
 	test-proxy-unit-a test-proxy-unit-b test-integration test-unit-helm \
-	test-rust-extension rust-sqlx-prepare lint-rust-clippy \
+	test-rust-extension rust-sqlx-prepare lint-rust-clippy benchmark \
 	info lint lint-inner lint-dev lint-checks format \
 	lint-basedpyright lint-e2e-basedpyright lint-type-discipline \
 	lint-ruff-strict lint-gate lint-test-quality lint-openapi-docs \
@@ -56,6 +56,8 @@ help:
 	@echo "  make test-rust-extension - Build the Rust extension and run its public Python tests"
 	@echo "  make rust-sqlx-prepare  - Refresh litellm/rust/crates/repositories/.sqlx against a migrated Postgres container"
 	@echo "  make lint-rust-clippy   - Run clippy on the Rust workspace the way CI does (tests may spawn bare tasks)"
+	@echo "  make benchmark          - Run the CodSpeed benchmarks (tests/benchmarks) against a release wheel"
+	@echo "                            Measure with CodSpeed: make benchmark BENCHMARK_RUNNER=\"codspeed run -m simulation --\""
 	@echo ""
 	@echo "Heavy targets (check, lint) queue for LITELLM_GATE_SLOTS machine-wide"
 	@echo "slots (default 2; 0 disables) so parallel sessions don't thrash one machine."
@@ -302,6 +304,20 @@ test-rust-extension:
 		litellm.rust_bridge._native && \
 	LITELLM_LOCAL_MODEL_COST_MAP=True \
 	"$$temporary/venv/bin/python" -I -m pytest --import-mode=importlib -m requires_rust_extension tests/test_litellm_rust
+
+# Mirrors .github/workflows/codspeed.yml. BENCHMARK_RUNNER wraps only pytest, because the
+# maturin build takes many times longer under the CodSpeed runner
+BENCHMARK_RUNNER ?=
+benchmark:
+	@temporary=$$(mktemp -d) && \
+	trap 'rm -rf "$$temporary"' EXIT HUP INT TERM && \
+	$(UV) build --python 3.12 --wheel --out-dir "$$temporary/wheels" && \
+	set -- "$$temporary"/wheels/*.whl && \
+	[ "$$#" -eq 1 ] && \
+	UV_PROJECT_ENVIRONMENT="$$temporary/venv" $(UV) sync --python 3.12 --frozen --no-default-groups --group benchmarks --no-install-project && \
+	$(UV) pip install --python "$$temporary/venv/bin/python" --no-deps "$$1" && \
+	$(BENCHMARK_RUNNER) env PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 LITELLM_REQUIRE_INSTALLED_WHEEL=1 \
+	"$$temporary/venv/bin/python" -I -m pytest --import-mode=importlib -p pytest_codspeed.plugin tests/benchmarks/ --codspeed
 
 rust-sqlx-prepare:
 	cd litellm/rust && cargo run -p litellm-db-testing --bin sqlx-prepare
